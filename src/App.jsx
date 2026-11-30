@@ -207,6 +207,7 @@ useEffect(() => {
 }, [tuitionFees]);
 const [students, setStudents] = useState([]);
 const [studentsLoading, setStudentsLoading] = useState(true);
+const [canViewMedicalRecords, setCanViewMedicalRecords] = useState(false);
 
 useEffect(() => {
   if (!schoolId) {
@@ -219,6 +220,39 @@ useEffect(() => {
 
   
 async function loadStudents() {
+  setCanViewMedicalRecords(false);
+  let hasMedicalAccess = false;
+
+const { data: studentData, error: studentError } = await supabase
+  .from("students")
+  .select("id")
+  .eq("school_id", schoolId)
+  .limit(1);
+
+if (cancelled) return;
+
+if (studentError) {
+  console.error("Could not check medical access:", studentError);
+} else if (studentData && studentData.length === 0) {
+  if (isSchoolOwner) {
+    hasMedicalAccess = true;
+    setCanViewMedicalRecords(true);
+  }
+} else if (studentData && studentData.length > 0) {
+  const { data: medicalAccess, error: accessError } = await supabase.rpc(
+    "can_access_student_medical",
+    { target_student_id: studentData[0].id }
+  );
+
+  if (cancelled) return;
+
+  if (accessError) {
+    console.error("Could not verify medical access:", accessError);
+  } else {
+    hasMedicalAccess = medicalAccess === true;
+setCanViewMedicalRecords(hasMedicalAccess);
+  }
+}
   const { data, error } = await supabase
     .from("students")
     .select("*")
@@ -237,7 +271,7 @@ async function loadStudents() {
 
   let medicalRecords = [];
 
-  if (studentIds.length > 0) {
+  if (studentIds.length > 0 && hasMedicalAccess) {
     const { data: medicalData, error: medicalError } =
       await supabase
         .from("student_medical_records")
@@ -862,6 +896,7 @@ async function handleRegister(event) {
   }
   let medicalSaveError = "";
 
+if (canViewMedicalRecords) {
   const medicalConditions = form.medicalConditions.trim();
   const allergies = form.allergies.trim();
 
@@ -885,6 +920,7 @@ async function handleRegister(event) {
         medicalInsertError.message;
     }
   }
+}
 
   const name = [firstName, middleName, surname]
     .filter(Boolean)
@@ -908,8 +944,12 @@ async function handleRegister(event) {
     guardianRelationship,
     guardianPhone,
     phone: guardianPhone || motherPhone || fatherPhone || "",
-    medicalConditions: form.medicalConditions.trim(),
-    allergies: form.allergies.trim(),
+   medicalConditions: canViewMedicalRecords
+  ? form.medicalConditions.trim()
+  : "",
+allergies: canViewMedicalRecords
+  ? form.allergies.trim()
+  : "",
     fee: tuitionFees[form.className] || 0,
     paid: 0,
   };
@@ -1046,11 +1086,25 @@ async function handleStudentEdit(event) {
     guardianPhone,
     phone: guardianPhone,
     transportRouteId: formData.get("transportRouteId") || "",
-    medicalConditions: formData.get("medicalConditions").trim(),
-    allergies: formData.get("allergies").trim(),
-    currentMedication: formData.get("currentMedication").trim(),
-emergencyMedicalInstructions: formData.get("emergencyMedicalInstructions").trim(),
-additionalMedicalNotes: formData.get("additionalMedicalNotes").trim(),
+    medicalConditions: canViewMedicalRecords
+  ? (formData.get("medicalConditions") || "").trim()
+  : selectedStudent.medicalConditions || "",
+
+allergies: canViewMedicalRecords
+  ? (formData.get("allergies") || "").trim()
+  : selectedStudent.allergies || "",
+
+currentMedication: canViewMedicalRecords
+  ? (formData.get("currentMedication") || "").trim()
+  : selectedStudent.currentMedication || "",
+
+emergencyMedicalInstructions: canViewMedicalRecords
+  ? (formData.get("emergencyMedicalInstructions") || "").trim()
+  : selectedStudent.emergencyMedicalInstructions || "",
+
+additionalMedicalNotes: canViewMedicalRecords
+  ? (formData.get("additionalMedicalNotes") || "").trim()
+  : selectedStudent.additionalMedicalNotes || "",
   };
 
   const { error } = await supabase
@@ -1083,6 +1137,7 @@ additionalMedicalNotes: formData.get("additionalMedicalNotes").trim(),
 
   return;
 }
+  if (canViewMedicalRecords) {
 const { error: medicalError } = await supabase
   .from("student_medical_records")
   .upsert(
@@ -1106,7 +1161,7 @@ if (medicalError) {
   setError("Could not update medical records: " + medicalError.message);
   return;
 }
-
+} // closes if (canViewMedicalRecords)
 
   setStudents((previous) =>
     previous.map((student) =>
@@ -1351,36 +1406,40 @@ function renderStudentProfile() {
             </div>
           </div>
 
-          <h3>Medical Information</h3>
+         {canViewMedicalRecords && (
+  <>
+    <h3>Medical Information</h3>
 
-<div className="profile-details">
-  <div>
-    <span>Medical Conditions</span>
-    <strong>{student.medicalConditions || "None recorded"}</strong>
-  </div>
+    <div className="profile-details">
+      <div>
+        <span>Medical Conditions</span>
+        <strong>{student.medicalConditions || "None recorded"}</strong>
+      </div>
 
-  <div>
-    <span>Allergies</span>
-    <strong>{student.allergies || "None recorded"}</strong>
-  </div>
+      <div>
+        <span>Allergies</span>
+        <strong>{student.allergies || "None recorded"}</strong>
+      </div>
 
-  <div>
-    <span>Current Medication</span>
-    <strong>{student.currentMedication || "None recorded"}</strong>
-  </div>
+      <div>
+        <span>Current Medication</span>
+        <strong>{student.currentMedication || "None recorded"}</strong>
+      </div>
 
-  <div>
-    <span>Emergency Medical Instructions</span>
-    <strong>
-      {student.emergencyMedicalInstructions || "None recorded"}
-    </strong>
-  </div>
+      <div>
+        <span>Emergency Medical Instructions</span>
+        <strong>
+          {student.emergencyMedicalInstructions || "None recorded"}
+        </strong>
+      </div>
 
-  <div>
-    <span>Additional Medical Notes</span>
-    <strong>{student.additionalMedicalNotes || "None recorded"}</strong>
-  </div>
-</div>
+      <div>
+        <span>Additional Medical Notes</span>
+        <strong>{student.additionalMedicalNotes || "None recorded"}</strong>
+      </div>
+    </div>
+  </>
+)}
 
           
 <div className="form-actions">
@@ -1591,46 +1650,51 @@ function renderStudentProfile() {
               </strong>
             </div>
           </div>
-          <h3>Medical Information</h3>
+         {canViewMedicalRecords && (
+  <>
+    <h3>Medical Information</h3>
 
-          <label>
-            Medical Conditions
-            <textarea
-              name="medicalConditions"
-              defaultValue={student.medicalConditions || ""}
-            />
-          </label>
+    <label>
+      Medical Conditions
+      <textarea
+        name="medicalConditions"
+        defaultValue={student.medicalConditions || ""}
+      />
+    </label>
 
-          <label>
-            Allergies
-            <textarea
-              name="allergies"
-              defaultValue={student.allergies || ""}
-            />
-          </label>
-          <label>
-  Current Medication
-  <textarea
-    name="currentMedication"
-    defaultValue={student.currentMedication || ""}
-  />
-</label>
+    <label>
+      Allergies
+      <textarea
+        name="allergies"
+        defaultValue={student.allergies || ""}
+      />
+    </label>
 
-<label>
-  Emergency Medical Instructions
-  <textarea
-    name="emergencyMedicalInstructions"
-    defaultValue={student.emergencyMedicalInstructions || ""}
-  />
-</label>
+    <label>
+      Current Medication
+      <textarea
+        name="currentMedication"
+        defaultValue={student.currentMedication || ""}
+      />
+    </label>
 
-<label>
-  Additional Medical Notes
-  <textarea
-    name="additionalMedicalNotes"
-    defaultValue={student.additionalMedicalNotes || ""}
-  />
-</label>
+    <label>
+      Emergency Medical Instructions
+      <textarea
+        name="emergencyMedicalInstructions"
+        defaultValue={student.emergencyMedicalInstructions || ""}
+      />
+    </label>
+
+    <label>
+      Additional Medical Notes
+      <textarea
+        name="additionalMedicalNotes"
+        defaultValue={student.additionalMedicalNotes || ""}
+      />
+    </label>
+  </>
+)}
 
           {error && <p className="form-error">{error}</p>}
 
@@ -1957,29 +2021,33 @@ const classesWithLearners = enrolledClasses.length;
   />
 </label>
 
-<h3>Medical Information</h3>
+{canViewMedicalRecords && (
+  <>
+    <h3>Medical Information</h3>
 
-<label>
-  Medical Conditions
-  <textarea
-    name="medicalConditions"
-    value={form.medicalConditions}
-    onChange={handleInputChange}
-    placeholder="List any medical conditions, or enter None"
-    rows={3}
-  />
-</label>
+    <label>
+      Medical Conditions
+      <textarea
+        name="medicalConditions"
+        value={form.medicalConditions}
+        onChange={handleInputChange}
+        placeholder="List any medical conditions, or enter None"
+        rows={3}
+      />
+    </label>
 
-<label>
-  Allergies
-  <textarea
-    name="allergies"
-    value={form.allergies}
-    onChange={handleInputChange}
-    placeholder="List any known allergies, or enter None"
-    rows={3}
-  />
-</label>
+    <label>
+      Allergies
+      <textarea
+        name="allergies"
+        value={form.allergies}
+        onChange={handleInputChange}
+        placeholder="List any known allergies, or enter None"
+        rows={3}
+      />
+    </label>
+  </>
+)}
 
 
               {error && <p className="form-error">{error}</p>}
@@ -3222,7 +3290,16 @@ return (
         <p className="menu-label">MAIN MENU</p>
 
         <nav className="sidebar-nav">
-          {["Dashboard", "Students", "Learner Records", "Attendance", "Fees & Payments", "Fee Settings", "Transport", "Reports"].map(
+         {[
+  "Dashboard",
+  "Students",
+  "Learner Records",
+  "Attendance",
+  ...(isSchoolOwner || isSchoolAdmin ? ["Fees & Payments"] : []),
+  ...(isSchoolOwner ? ["Fee Settings"] : []),
+  "Transport",
+  "Reports",
+].map(
             (page) => (
               <button
                 key={page}
@@ -3280,8 +3357,26 @@ return (
 {activePage === "Dashboard" && renderDashboard()}
 {activePage === "Students" && renderStudentsPage()}
 {activePage === "Learner Records" && renderLearnerRecordsPage()}
-{activePage === "Fees & Payments" && renderPaymentsPage()}
-{activePage === "Fee Settings" && renderFeeSettingsPage()}
+{activePage === "Fees & Payments" && (
+  isSchoolOwner || isSchoolAdmin ? (
+    renderPaymentsPage()
+  ) : (
+    <section className="panel">
+      <h2>Access Restricted</h2>
+      <p>You do not have permission to access Fees & Payments.</p>
+    </section>
+  )
+)}
+{activePage === "Fee Settings" && (
+  isSchoolOwner ? (
+    renderFeeSettingsPage()
+  ) : (
+    <section className="panel">
+      <h2>Access Restricted</h2>
+      <p>Only the School Owner can manage tuition fee settings.</p>
+    </section>
+  )
+)}
 {!["Dashboard", "Students", "Learner Records", "Fees & Payments", "Fee Settings"].includes(activePage) &&
   renderPlaceholderPage()}
 

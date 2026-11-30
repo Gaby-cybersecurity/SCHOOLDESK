@@ -339,13 +339,13 @@ if (
     </div>
   );
 }
-// Allow authorised School Owners into their school dashboard.
+// Allow authorised school staff into their school dashboard.
 if (
   access?.hasProfile &&
-  access?.role === "owner" &&
+  ["owner", "admin", "subadmin"].includes(access?.role) &&
   access?.schoolId
 ) {
-    return React.cloneElement(children, {
+  return React.cloneElement(children, {
     schoolId: access.schoolId,
   });
 }
