@@ -35,3 +35,8 @@ App.jsxApp-before-auth.jsx
 src/App copy.jsx
 src/Appjsx backup.jsx
 src/supabaseTest.js
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example

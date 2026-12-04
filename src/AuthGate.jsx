@@ -148,7 +148,7 @@ setAccess({
   const { error } = await supabase.auth.resetPasswordForEmail(
     email.trim(),
     {
-      redirectTo: "http://localhost:5175",
+     redirectTo: "https://schooldesk.gabywanjiku1.workers.dev/",
     }
   );
 

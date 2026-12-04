@@ -425,6 +425,8 @@ const [invitationSuccess, setInvitationSuccess] = useState("");
     },
   };
 
+
+
   const activeNavStyle = {
     ...styles.navButton,
     background: "#272044",
@@ -540,7 +542,15 @@ const [invitationSuccess, setInvitationSuccess] = useState("");
                     </span>
                   </div>
                   <div style={styles.statValue}>
-  {stat.label === "Registered Schools" ? schools.length : stat.value}
+  
+
+{stat.label === "Registered Schools"
+  ? schools.length
+  : stat.label === "Active Schools"
+  ? schools.length
+  : stat.value}
+
+
 </div>
                 </div>
               ))}
